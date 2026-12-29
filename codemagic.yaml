@@ -1,0 +1,56 @@
+workflows:
+  dopamine-ipa:
+    name: Build Dopamine IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: 27.2
+    scripts:
+      - name: Show Xcode and init submodules
+        script: |
+          set -x
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          git submodule update --init --recursive
+      - name: Install tools, Theos and trustcache
+        script: |
+          set -e -x
+          brew install make dpkg ldid libarchive openssl gnu-sed coreutils findutils
+          export PATH="$(brew --prefix make)/libexec/gnubin:$(brew --prefix gnu-sed)/libexec/gnubin:$(brew --prefix coreutils)/libexec/gnubin:$(brew --prefix findutils)/libexec/gnubin:$HOME/bin:$PATH"
+          mkdir -p "$HOME/bin"
+          export BASEDIR="$(pwd)"
+          export THEOS="${BASEDIR}/theos"
+          mkdir -p "$THEOS"
+          curl -fsSL https://raw.githubusercontent.com/theos/theos/master/bin/install-theos >> install-theos.sh
+          gsed -E "/^\s*get_theos\s*$/,+1 s/^(\s*)(get_sdks)\s*$/\1mkdir -p \${THEOS}\/sdks\n\1touch \${THEOS}\/sdks\/sdk\n\1\2/g" -i install-theos.sh
+          bash install-theos.sh
+          curl -L https://github.com/theos/sdks/releases/latest/download/iPhoneOS16.5.sdk.tar.xz --output "$THEOS/sdks/iPhoneOS16.5.sdk.tar.xz"
+          tar -xf "$THEOS/sdks/iPhoneOS16.5.sdk.tar.xz" -C "$THEOS/sdks"
+          rm "$THEOS/sdks/iPhoneOS16.5.sdk.tar.xz"
+          cd "$BASEDIR"
+          git clone https://github.com/CRKatri/trustcache
+          cd trustcache
+          export CFLAGS="$CFLAGS -I$(brew --prefix openssl)/include -arch arm64"
+          export LDFLAGS="$LDFLAGS -L$(brew --prefix openssl)/lib -arch arm64"
+          gmake -j$(sysctl -n hw.logicalcpu) OPENSSL=1
+          cp trustcache "$HOME/bin/"
+          cd "$BASEDIR"
+          command -v ldid trustcache dpkg-deb gmake gsed
+      - name: Download Bootstraps
+        script: |
+          set -e -x
+          cd Application/Dopamine/Resources
+          chmod +x download_bootstraps.sh
+          ./download_bootstraps.sh
+          ls -lh bootstrap_1800.tar.zst bootstrap_1900.tar.zst
+      - name: Build
+        script: |
+          set -e -x
+          export BASEDIR="$(pwd)"
+          export THEOS="${BASEDIR}/theos"
+          export PATH="$(brew --prefix make)/libexec/gnubin:$(brew --prefix gnu-sed)/libexec/gnubin:$(brew --prefix coreutils)/libexec/gnubin:$(brew --prefix findutils)/libexec/gnubin:$HOME/bin:$PATH"
+          command -v ldid trustcache dpkg-deb gmake
+          gmake -j$(sysctl -n hw.logicalcpu) NIGHTLY=1
+          ls -lh Application/Dopamine.ipa
+    artifacts:
+      - Application/Dopamine.ipa
