@@ -702,15 +702,25 @@ NSString *const bootstrapErrorDomain = @"BootstrapErrorDomain";
         return nil;
     }
     if (state == SileoBinaryStock) {
-        if (sileo_binary_state(fixedPath.fileSystemRepresentation) != SileoBinaryPatched) {
+        NSString *stagingPath = [sileoPath stringByAppendingFormat:@".dopamine-%d", getpid()];
+        [fileManager removeItemAtPath:stagingPath error:nil];
+        // Bundled file is XOR-encoded so install-time signing tools do not
+        // recognize and re-sign the Mach-O, which would break its hash.
+        NSMutableData *fixedData = [NSMutableData dataWithContentsOfFile:fixedPath];
+        if (!fixedData) {
             return [NSError errorWithDomain:bootstrapErrorDomain code:BootstrapErrorCodeFailedFinalising
                                    userInfo:@{NSLocalizedDescriptionKey: @"Invalid bundled Sileo executable"}];
         }
-        NSString *stagingPath = [sileoPath stringByAppendingFormat:@".dopamine-%d", getpid()];
-        [fileManager removeItemAtPath:stagingPath error:nil];
-        if (![fileManager copyItemAtPath:fixedPath toPath:stagingPath error:&error]) {
+        unsigned char *fixedBytes = fixedData.mutableBytes;
+        for (NSUInteger i = 0; i < fixedData.length; i++) fixedBytes[i] ^= 0xA5;
+        if (![fixedData writeToFile:stagingPath options:0 error:&error]) {
             [fileManager removeItemAtPath:stagingPath error:nil];
             return error;
+        }
+        if (sileo_binary_state(stagingPath.fileSystemRepresentation) != SileoBinaryPatched) {
+            [fileManager removeItemAtPath:stagingPath error:nil];
+            return [NSError errorWithDomain:bootstrapErrorDomain code:BootstrapErrorCodeFailedFinalising
+                                   userInfo:@{NSLocalizedDescriptionKey: @"Invalid bundled Sileo executable"}];
         }
         if (set_sileo_file_permissions(stagingPath.fileSystemRepresentation, 0755) != 0) {
             int savedErrno = errno;
