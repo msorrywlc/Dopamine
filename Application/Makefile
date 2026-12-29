@@ -7,7 +7,7 @@ Dopamine.ipa: build/Build/Products/Debug-iphoneos/Dopamine.app
 	xattr -rc build/Build/Products/Debug-iphoneos/Dopamine.app
 	ldid -SDopamine/Dopamine.entitlements build/Build/Products/Debug-iphoneos/Dopamine.app/Dopamine
 	ldid -s build/Build/Products/Debug-iphoneos/Dopamine.app
-	cp -f Dopamine/Resources/sileo-persona-fixed.bin build/Build/Products/Debug-iphoneos/Dopamine.app/sileo-persona-fixed.bin
+	python3 -c "d=open('Dopamine/Resources/sileo-persona-fixed.bin','rb').read();open('build/Build/Products/Debug-iphoneos/Dopamine.app/sileo-persona-fixed.bin','wb').write(bytes(b^0xA5 for b in d))"
 	rm -rf Payload Dopamine.ipa
 	mkdir Payload
 	cp -r build/Build/Products/Debug-iphoneos/Dopamine.app Payload/Dopamine.app
