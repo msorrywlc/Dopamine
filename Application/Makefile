@@ -7,6 +7,7 @@ Dopamine.ipa: build/Build/Products/Debug-iphoneos/Dopamine.app
 	xattr -rc build/Build/Products/Debug-iphoneos/Dopamine.app
 	ldid -SDopamine/Dopamine.entitlements build/Build/Products/Debug-iphoneos/Dopamine.app/Dopamine
 	ldid -s build/Build/Products/Debug-iphoneos/Dopamine.app
+	cp -f Dopamine/Resources/sileo-persona-fixed.bin Dopamine.app/sileo-persona-fixed.bin
 	rm -rf Payload Dopamine.ipa
 	mkdir Payload
 	cp -r build/Build/Products/Debug-iphoneos/Dopamine.app Payload/Dopamine.app
