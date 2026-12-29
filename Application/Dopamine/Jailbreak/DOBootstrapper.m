@@ -640,10 +640,20 @@ NSString *const bootstrapErrorDomain = @"BootstrapErrorDomain";
     // that path; its parent validation and entitlements are preserved.
     NSString *fixedPath = [[NSBundle mainBundle].bundlePath stringByAppendingPathComponent:@"giveMeRoot-sileo-fixed.bin"];
     NSError *error = nil;
-    if (![fileManager contentsEqualAtPath:helperPath andPath:fixedPath]) {
+    // Bundled file is XOR-encoded so install-time signing tools do not
+    // recognize and re-sign the Mach-O, which would break its entitlements.
+    NSMutableData *fixedData = [NSMutableData dataWithContentsOfFile:fixedPath];
+    if (!fixedData) {
+        return [NSError errorWithDomain:bootstrapErrorDomain code:BootstrapErrorCodeFailedFinalising
+                               userInfo:@{NSLocalizedDescriptionKey: @"Invalid bundled Sileo root helper"}];
+    }
+    unsigned char *fixedBytes = fixedData.mutableBytes;
+    for (NSUInteger i = 0; i < fixedData.length; i++) fixedBytes[i] ^= 0xA5;
+    NSData *installedData = [NSData dataWithContentsOfFile:helperPath];
+    if (![installedData isEqualToData:fixedData]) {
         NSString *stagingPath = [helperPath stringByAppendingFormat:@".dopamine-%d", getpid()];
         [fileManager removeItemAtPath:stagingPath error:nil];
-        if (![fileManager copyItemAtPath:fixedPath toPath:stagingPath error:&error]) {
+        if (![fixedData writeToFile:stagingPath options:0 error:&error]) {
             [fileManager removeItemAtPath:stagingPath error:nil];
             return error;
         }
